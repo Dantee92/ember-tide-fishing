@@ -1,8 +1,12 @@
-// The lake at dawn: layered sky, sun path, pine shore, animated water,
-// wooden pier and the fisher. Everything is drawn, nothing is loaded.
+// The lake from dawn to dusk: layered parallax sky (stars, moon, sun arc,
+// drifting clouds, two mountain ridges, a lighthouse with a sweeping beam),
+// animated sparkling water, pine shore, wooden pier and the fisher whose
+// lantern, brass reel and lucky charm show when bought. Nothing is loaded.
 
 import { SPOTS, SPECIES } from "./fish-species.js";
 import { drawFish, drawBobber, drawSplashRings, drawDroplets } from "./render-fish.js";
+import { spotUnlocked } from "./quests-and-badges.js";
+import { drawRippleRings } from "./juice-and-particles.js";
 
 export const VIEW = { w: 1280, h: 720, hudH: 64, stripY: 628, waterY: 428 };
 export const FISHER = { feetX: 238, feetY: 486, handX: 318, handY: 372 };
@@ -41,11 +45,74 @@ export function drawScene(ctx, state) {
   const pal = skyPalette(state.dayProgress);
   drawSky(ctx, state, pal);
   drawShoreAndTrees(ctx, state);
+  drawLighthouse(ctx, state);
   drawWater(ctx, state, pal);
   drawSpotMarkers(ctx, state);
   drawPier(ctx, state);
   drawFisherAndRod(ctx, state);
   drawLineAndBobber(ctx, state);
+  drawForeground(ctx, state);
+}
+
+// Red-and-white lighthouse on the far point; its beam sweeps at dawn/dusk.
+function drawLighthouse(ctx, state) {
+  const x = 1092, baseY = 430;
+  const beamOn = state.dayProgress < 0.16 || state.dayProgress > 0.72;
+  if (beamOn) {
+    const sweep = Math.sin(state.time * 0.55) * 0.5 - 0.25;
+    ctx.save();
+    ctx.translate(x, baseY - 118);
+    ctx.rotate(sweep + Math.PI);
+    const beam = ctx.createLinearGradient(0, 0, 430, 0);
+    beam.addColorStop(0, "rgba(255,240,180,0.5)");
+    beam.addColorStop(1, "rgba(255,240,180,0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(430, -46); ctx.lineTo(430, 46); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = "#3d5a4a";
+  ctx.beginPath(); ctx.ellipse(x, baseY + 4, 74, 20, 0, Math.PI, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? "#c0392b" : "#fff7e6";
+    const wTop = 17 - i * 1.6, wBot = 19 - i * 1.6, yTop = baseY - 26 - i * 24;
+    ctx.beginPath();
+    ctx.moveTo(x - wBot, yTop + 24); ctx.lineTo(x - wTop, yTop);
+    ctx.lineTo(x + wTop, yTop); ctx.lineTo(x + wBot, yTop + 24);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = "#2c3e50"; ctx.fillRect(x - 15, baseY - 134, 30, 14);
+  ctx.fillStyle = beamOn ? "#ffe9a3" : "#bfe3ea";
+  ctx.fillRect(x - 10, baseY - 132, 20, 10);
+  ctx.fillStyle = "#c0392b";
+  ctx.beginPath(); ctx.moveTo(x - 19, baseY - 134); ctx.lineTo(x, baseY - 154); ctx.lineTo(x + 19, baseY - 134); ctx.closePath(); ctx.fill();
+  if (beamOn) {
+    const glow = ctx.createRadialGradient(x, baseY - 127, 2, x, baseY - 127, 52);
+    glow.addColorStop(0, "rgba(255,240,180,0.85)"); glow.addColorStop(1, "rgba(255,240,180,0)");
+    ctx.fillStyle = glow; ctx.fillRect(x - 54, baseY - 181, 108, 108);
+  }
+}
+
+// Dark foreground grass + fireflies frame the shot at dusk.
+function drawForeground(ctx, state) {
+  ctx.strokeStyle = "rgba(10,34,30,0.9)";
+  ctx.lineWidth = 4; ctx.lineCap = "round";
+  for (let i = 0; i < 16; i++) {
+    const left = i < 8;
+    const x = left ? i * 8 - 4 : 1284 - (i - 8) * 8;
+    const hgt = 26 + ((i * 43) % 34);
+    const sway = Math.sin(state.time * 1.3 + i) * 4;
+    ctx.beginPath(); ctx.moveTo(x, 632);
+    ctx.quadraticCurveTo(x + sway * 0.4, 632 - hgt * 0.6, x + sway, 632 - hgt); ctx.stroke();
+  }
+  if (state.dayProgress > 0.68) {
+    for (let i = 0; i < 22; i++) {
+      const fx = (i * 173 + Math.sin(state.time * 0.7 + i * 2.4) * 46 + 1280) % 1280;
+      const fy = 452 + ((i * 67) % 150) + Math.cos(state.time * 1.1 + i) * 12;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(state.time * 2.2 + i * 1.9));
+      ctx.fillStyle = `rgba(255,236,150,${tw})`;
+      ctx.beginPath(); ctx.arc(fx, fy, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
 }
 
 function drawSky(ctx, state, pal) {
@@ -55,6 +122,22 @@ function drawSky(ctx, state, pal) {
   grad.addColorStop(1, pal.low);
   ctx.fillStyle = grad;
   ctx.fillRect(0, VIEW.hudH, VIEW.w, VIEW.waterY - VIEW.hudH);
+
+  // Stars fade in toward dusk; a crescent moon rises opposite the sun
+  if (state.dayProgress > 0.55) {
+    const alpha = Math.min(1, (state.dayProgress - 0.55) / 0.35);
+    for (let i = 0; i < 70; i++) {
+      const sx = (i * 197 + 40) % 1280, sy = 76 + ((i * 89) % 210);
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(state.time * 1.8 + i * 2.1));
+      ctx.fillStyle = `rgba(255,250,230,${alpha * tw})`;
+      ctx.beginPath(); ctx.arc(sx, sy, i % 7 === 0 ? 2.4 : 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+    const moonX = 1080 - state.dayProgress * 240, moonY = 118 + (1 - state.dayProgress) * 60;
+    ctx.fillStyle = `rgba(255,248,220,${alpha})`;
+    ctx.beginPath(); ctx.arc(moonX, moonY, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.top;
+    ctx.beginPath(); ctx.arc(moonX + 11, moonY - 6, 20, 0, Math.PI * 2); ctx.fill();
+  }
 
   // Sun travels an arc across the day
   const sunX = 300 + state.dayProgress * 790;
@@ -95,7 +178,16 @@ function drawSky(ctx, state, pal) {
     ctx.stroke();
   }
 
-  // Far mountains with snow caps
+  // Far parallax ridge, paler and slower than the near mountains
+  ctx.fillStyle = "rgba(120,130,180,0.45)";
+  ctx.beginPath();
+  ctx.moveTo(0, VIEW.waterY);
+  for (let x = 0; x <= 1280; x += 80) {
+    ctx.lineTo(x, 330 - Math.abs(Math.sin(x * 0.006 + 1.2)) * 95);
+  }
+  ctx.lineTo(1280, VIEW.waterY); ctx.closePath(); ctx.fill();
+
+  // Near mountains with snow caps and shaded faces
   ctx.fillStyle = "rgba(74,84,130,0.75)";
   ctx.beginPath();
   ctx.moveTo(0, VIEW.waterY);
@@ -103,6 +195,10 @@ function drawSky(ctx, state, pal) {
   ctx.lineTo(830, 258); ctx.lineTo(1010, 384); ctx.lineTo(1160, 292); ctx.lineTo(1280, 372);
   ctx.lineTo(1280, VIEW.waterY);
   ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(40,48,92,0.35)"; // shaded mountain faces
+  [[470, 238, 640, 378], [830, 258, 1010, 384], [150, 268, 300, 368]].forEach(([px, py, bx, by]) => {
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.lineTo(px, by); ctx.closePath(); ctx.fill();
+  });
   ctx.fillStyle = "rgba(255,250,240,0.9)";
   [[470, 238], [830, 258], [150, 268]].forEach(([px, py]) => {
     ctx.beginPath();
@@ -169,6 +265,17 @@ function drawWater(ctx, state, pal) {
     const y = VIEW.waterY + 16 + ((i * 61) % 175);
     const len = 26 + ((i * 41) % 52);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+  }
+  // Rolling wave crests, three depths drifting at different speeds
+  for (let row = 0; row < 3; row++) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.1 + row * 0.07})`;
+    ctx.lineWidth = 2 + row;
+    ctx.beginPath();
+    for (let x = 0; x <= 1280; x += 16) {
+      const y = VIEW.waterY + 30 + row * 58 + Math.sin(x * 0.02 + state.time * (1.1 + row * 0.5)) * (3 + row * 2);
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
   ctx.restore();
 
@@ -253,10 +360,11 @@ function drawSpotMarkers(ctx, state) {
     }
     // Label pill, interface sitting on the water's edge
     ctx.font = "bold 15px Georgia, serif";
-    const label = spot.name;
+    const locked = !spotUnlocked(state, i);
+    const label = locked ? `🔒 ${spot.name}` : spot.name;
     const w = ctx.measureText(label).width + 22;
     const lx = Math.min(1264 - w, Math.max(356, spot.x - w / 2));
-    ctx.fillStyle = selected ? "rgba(179,84,30,0.95)" : "rgba(13,42,52,0.78)";
+    ctx.fillStyle = locked ? "rgba(60,60,70,0.85)" : selected ? "rgba(179,84,30,0.95)" : "rgba(13,42,52,0.78)";
     roundRect(ctx, lx, 596, w, 26, 13); ctx.fill();
     ctx.fillStyle = "#fff7e6";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -299,6 +407,14 @@ function drawPier(ctx, state) {
   ctx.fillStyle = "#bfe8f2";
   ctx.beginPath(); ctx.ellipse(157, 441, 19, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   const flicker = 0.75 + Math.sin(state.time * 9) * 0.12;
+  if (state.upgrades && state.upgrades.lantern) {
+    const glow = ctx.createRadialGradient(331, 447, 4, 331, 447, 118);
+    glow.addColorStop(0, `rgba(255,205,100,${0.55 * flicker})`);
+    glow.addColorStop(1, "rgba(255,205,100,0)");
+    ctx.fillStyle = glow; ctx.fillRect(213, 329, 236, 236);
+    ctx.fillStyle = "rgba(255,220,140,0.35)"; // light pool on the water
+    ctx.beginPath(); ctx.ellipse(360, 540, 90, 20, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = `rgba(255,196,86,${flicker})`;
   roundRect(ctx, 318, 430, 26, 34, 6); ctx.fill();
   ctx.strokeStyle = "#3a2c1c"; ctx.lineWidth = 3; roundRect(ctx, 318, 430, 26, 34, 6); ctx.stroke();
@@ -355,6 +471,16 @@ function drawFisherAndRod(ctx, state) {
   ctx.beginPath(); ctx.ellipse(headX - 2, headY - 24, 21, 13, 0, Math.PI, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#b3541e";
   ctx.fillRect(headX - 23, headY - 19, 42, 6);
+  if (state.upgrades && state.upgrades.charm) {
+    // Lucky charm: gold clover swinging from the hat brim
+    const sway = Math.sin(state.time * 3.2) * 3;
+    ctx.strokeStyle = "#ffd23f"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(headX + 34, headY - 14); ctx.lineTo(headX + 36 + sway, headY + 2); ctx.stroke();
+    ctx.fillStyle = "#ffd23f";
+    [[-5, 0], [5, 0], [0, -5]].forEach(([dx, dy]) => {
+      ctx.beginPath(); ctx.arc(headX + 36 + sway + dx, headY + 8 + dy, 5, 0, Math.PI * 2); ctx.fill();
+    });
+  }
 
   // Arms reaching to the rod grip
   ctx.strokeStyle = "#1d6a7a"; ctx.lineWidth = 15;
@@ -368,10 +494,17 @@ function drawFisherAndRod(ctx, state) {
   const tip = rodTipFor(state);
   ctx.strokeStyle = "#c99a5b"; ctx.lineWidth = 9;
   ctx.beginPath(); ctx.moveTo(handX - 44, handY + 26); ctx.lineTo(handX + 16, handY - 8); ctx.stroke();
-  ctx.fillStyle = "#39444a";
-  ctx.beginPath(); ctx.arc(handX - 12, handY + 26, 13, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#c8d4da";
-  ctx.beginPath(); ctx.arc(handX - 12, handY + 26, 7, 0, Math.PI * 2); ctx.fill();
+  const brass = state.upgrades && state.upgrades.reel;
+  ctx.fillStyle = brass ? "#c9922e" : "#39444a";
+  ctx.beginPath(); ctx.arc(handX - 12, handY + 26, brass ? 16 : 13, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = brass ? "#ffd23f" : "#c8d4da";
+  ctx.beginPath(); ctx.arc(handX - 12, handY + 26, brass ? 9 : 7, 0, Math.PI * 2); ctx.fill();
+  if (brass) { // spinning handle while reeling
+    const spin = state.mode === "reeling" && state.held ? state.time * 14 : 0.8;
+    ctx.strokeStyle = "#8a5a10"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(handX - 12, handY + 26);
+    ctx.lineTo(handX - 12 + Math.cos(spin) * 15, handY + 26 + Math.sin(spin) * 15); ctx.stroke();
+  }
   const bend = state.rodBend || 0;
   const ctrlX = handX + 150, ctrlY = handY - 118 + bend * 62;
   for (let i = 0; i < 14; i++) {
@@ -404,7 +537,10 @@ function drawLineAndBobber(ctx, state) {
   }
   if (state.bobber) {
     const b = state.bobber;
-    if (state.mode === "bite" || state.mode === "waiting") drawSplashRings(ctx, b.x, b.y + 8, state.time, state.mode === "bite" ? 1.5 : 0.6);
+    if (state.mode === "bite" || state.mode === "waiting") {
+      drawSplashRings(ctx, b.x, b.y + 8, state.time, state.mode === "bite" ? 1.5 : 0.6);
+      drawRippleRings(ctx, b.x, b.y + 10, state.time, state.mode === "bite" ? 1.3 : 0.8);
+    }
     drawBobber(ctx, b.x, b.y, b.dip || 0);
   }
   if (state.splashAt) {

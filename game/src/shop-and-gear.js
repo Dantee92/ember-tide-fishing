@@ -1,5 +1,7 @@
-// Gear that changes the cast: three baits, three rods, three lines.
-// Bait bends bite rate and rarity; rods widen the sweet zone; line buys grace.
+// Gear that changes the cast: three baits, three rods, three lines, plus
+// three one-time pier upgrades with visible effects — a storm lantern
+// that draws dusk fish, a brass reel that hauls faster, a lucky charm
+// that bends rarity and pays +10% coins.
 
 export const BAITS = [
   { id: "worm", name: "Garden Worm", icon: "🪱", price: 6, pack: 5,
@@ -22,6 +24,15 @@ export const LINES = [
   { level: 2, name: "Silksteel Line", price: 220, blurb: "Forgives almost any surge." },
 ];
 
+export const UPGRADES = [
+  { id: "lantern", icon: "🏮", name: "Storm Lantern", price: 120,
+    blurb: "Glows on the pier — dusk bites come 40% faster." },
+  { id: "reel", icon: "⚙️", name: "Brass Reel", price: 150,
+    blurb: "Golden reel on your rod — haul fish 30% faster." },
+  { id: "charm", icon: "🍀", name: "Lucky Charm", price: 180,
+    blurb: "Hangs from your hat — rarer fish, +10% coins." },
+];
+
 export function shopItems(state) {
   const items = [];
   BAITS.forEach((bait, i) => items.push({
@@ -38,6 +49,11 @@ export function shopItems(state) {
   items.push(nextLine
     ? { key: "line", kind: "line", title: `🧵 ${nextLine.name}`, detail: nextLine.blurb, price: nextLine.price, owned: false }
     : { key: "line", kind: "line", title: `🧵 ${LINES[state.lineLevel].name}`, detail: "Best line on the lake. Owned.", price: 0, owned: true });
+  UPGRADES.forEach((up) => items.push({
+    key: `upgrade-${up.id}`, kind: "upgrade", upgradeId: up.id,
+    title: `${up.icon} ${up.name}`, detail: up.blurb,
+    price: up.price, owned: !!state.upgrades[up.id],
+  }));
   return items;
 }
 
@@ -53,10 +69,16 @@ export function buyShopItem(state, item) {
     state.rodLevel++;
     return `Upgraded to ${RODS[state.rodLevel].name}!`;
   }
-  state.lineLevel++;
-  return `Upgraded to ${LINES[state.lineLevel].name}!`;
+  if (item.kind === "line") {
+    state.lineLevel++;
+    return `Upgraded to ${LINES[state.lineLevel].name}!`;
+  }
+  state.upgrades[item.upgradeId] = true;
+  const up = UPGRADES.find((u) => u.id === item.upgradeId);
+  return `${up.icon} ${up.name} is yours!`;
 }
 
 export function gearSummary(state) {
-  return `${RODS[state.rodLevel].name} · ${LINES[state.lineLevel].name}`;
+  const icons = UPGRADES.filter((u) => state.upgrades[u.id]).map((u) => u.icon).join(" ");
+  return `${RODS[state.rodLevel].name} · ${LINES[state.lineLevel].name}${icons ? " · " + icons : ""}`;
 }

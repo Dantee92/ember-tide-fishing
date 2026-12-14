@@ -1,11 +1,18 @@
-// Ember Tide — Dawn Pier: hand-in program for best-fishing-game-20261213-1200.
+// Ember Tide — Dawn Pier v2: hand-in program for
+// best-fishing-game-20261213-1200.
 //
-// The entry is a static browser game. This program copies game/ and
-// screenshots/ from beside itself into the output directory (/output in the
-// grader, MAKEFUN_OUTPUT_DIR elsewhere) and writes dossier.json there with
-// buildDossier from the vendored make.fun library, byte for byte the way the
-// scorer rebuilds it. Node 22 standard library only, no network, and the
-// same bytes on every run: copies are sorted and nothing embeds a timestamp.
+// The entry is a static browser game: a 3-minute dawn-to-dusk day on the
+// pier with 4 spots (deeper water unlocks as the log fills), 14 species
+// with telegraphed fight personalities, 3 daily quests, a catch-streak
+// coin multiplier, collection badges, an 8-item gear shop, juice
+// (particles, shake, hit-stop, floating score) and a synthesized
+// chiptune loop. This program copies game/ and screenshots/ from beside
+// itself into the output directory (/output in the grader,
+// MAKEFUN_OUTPUT_DIR elsewhere) and writes dossier.json there with
+// buildDossier from the vendored make.fun library, byte for byte the way
+// the scorer rebuilds it. Node 22 standard library only, no network, and
+// the same bytes on every run: copies are sorted, nothing embeds a
+// timestamp, and the dossier is rebuilt from the copied files alone.
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,8 +67,9 @@ try {
   const dossier = buildDossier(outputDir, gateCaps);
   writeFileSync(join(outputDir, "dossier.json"), dossier);
   console.log(
-    `ember-tide: ${gameFiles} game files (${treeBytes(join(outputDir, "game"))} bytes), ` +
-      `${shotFiles} screenshots, dossier.json ${dossier.length} bytes -> ${outputDir}`,
+    `ember-tide v2 (quests/streaks/legendary fights): ${gameFiles} game files ` +
+      `(${treeBytes(join(outputDir, "game"))} bytes), ${shotFiles} screenshots, ` +
+      `dossier.json ${dossier.length} bytes -> ${outputDir}`,
   );
 } catch (err) {
   if (err instanceof DossierError) {

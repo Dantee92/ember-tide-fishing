@@ -92,7 +92,8 @@ export function rollWeightKg(rng, species) {
   return Math.round((lo + (hi - lo) * t) * 100) / 100;
 }
 
-export function coinValue(species, kg, combo) {
+// Combo (perfect hooks) and streak (consecutive catches) both pay.
+export function coinValue(species, kg, combo, streakMult = 1) {
   const sizeBonus = 1 + (kg - species.kg[0]) / Math.max(0.01, species.kg[1] - species.kg[0]);
-  return Math.max(1, Math.round(species.coins * sizeBonus * (1 + 0.15 * Math.min(combo, 6))));
+  return Math.max(1, Math.round(species.coins * sizeBonus * (1 + 0.15 * Math.min(combo, 6)) * streakMult));
 }

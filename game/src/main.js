@@ -1,5 +1,7 @@
-// Ember Tide — Dawn Pier. One day on the pier: pick a spot, charge the cast,
-// read the bite, fight the fish on tension, fill the quota before dusk.
+// Ember Tide — Dawn Pier v2. One day on the pier: pick a spot (deeper water
+// unlocks as the log fills), charge the cast, read the bite, fight each
+// species' own pattern on line tension, chain a catch streak, finish three
+// daily quests and fill the quota before dusk — chiptune playing throughout.
 
 import { SPOTS, DAY_PHASES, pickSpecies, rollWeightKg, coinValue } from "./fish-species.js";
 import { chargePower, judgeCast, landingSpot, castArcPoint, biteDelaySeconds, nibbleCount, CAST_FLIGHT_SECONDS } from "./casting.js";
@@ -7,7 +9,10 @@ import { startFight, stepFight, fightHint } from "./reeling.js";
 import { BAITS, shopItems, buyShopItem } from "./shop-and-gear.js";
 import { drawScene, rodTipFor, FISHER } from "./render-scene.js";
 import { drawFish } from "./render-fish.js";
-import { drawTopHud, drawBottomStrip, drawMessageBanner, drawCatchCard, drawLogPanel, drawShopPanel, drawDayEndPanel } from "./hud-and-log.js";
+import { drawTopHud, drawBottomStrip, drawQuestTracker, drawMessageBanner, drawCatchCard, drawLogPanel, drawShopPanel, drawDayEndPanel, shopItemRect } from "./hud-and-log.js";
+import { questsForDay, freshQuestStats, streakMultiplier, newlyEarnedBadges, spotUnlocked, spotLockNote } from "./quests-and-badges.js";
+import { burstParticles, coinSparkles, floatText, addShake, addHitStop, stepJuice, drawParticles, drawFloaters } from "./juice-and-particles.js";
+import { isLegendaryFight } from "./legendary-fight-patterns.js";
 import { LakeAudio } from "./audio.js";
 import { applyShot, seededRng } from "./shots.js";
 
@@ -26,6 +31,11 @@ function freshState() {
     dayLeft: DAY_SECONDS, dayProgress: 0, phase: "Dawn",
     coins: 40, dayEarned: 0, quota: 300, catchCount: 0,
     combo: 0, bestCombo: 0, bestCatch: null,
+    dayNumber: 1, streak: 0, bestStreak: 0, bestStreakToday: 0,
+    lifetimeCatches: 0, lifetimeCoins: 0, quotasMet: 0,
+    quests: questsForDay(1), questStats: freshQuestStats(), badges: {},
+    upgrades: { lantern: false, reel: false, charm: false },
+    particles: [], floaters: [], shake: 0, hitStop: 0,
     spotIndex: 1, baitIndex: 0, baitStock: [10, 0, 0],
     rodLevel: 0, lineLevel: 0,
     held: false, holdSeconds: 0, castPower: 0,
@@ -46,11 +56,17 @@ function newDay(keepProgress) {
   const keep = keepProgress
     ? { coins: state.coins, rodLevel: state.rodLevel, lineLevel: state.lineLevel,
         baitStock: state.baitStock, baitIndex: state.baitIndex, log: state.log,
-        bestCombo: state.bestCombo, quota: state.quota + 150 }
+        bestCombo: state.bestCombo, quota: state.quota + 150,
+        dayNumber: state.dayNumber + 1, upgrades: state.upgrades,
+        lifetimeCatches: state.lifetimeCatches, lifetimeCoins: state.lifetimeCoins,
+        quotasMet: state.quotasMet, badges: state.badges, bestStreak: state.bestStreak,
+        muted: state.muted }
     : null;
   Object.assign(state, freshState());
   if (keep) Object.assign(state, keep);
-  showBanner("🌅 A new day on Dawn Pier", `Earn ${state.quota} coins before dusk · ←/→ spot · hold SPACE to cast`);
+  state.quests = questsForDay(state.dayNumber);
+  showBanner(`🌅 Day ${state.dayNumber} on Dawn Pier`,
+    `Quota ${state.quota} coins · 3 new quests 📜 · hold SPACE to cast`);
 }
 
 function showBanner(text, sub, seconds = 2.4) {
@@ -67,8 +83,28 @@ function phaseForProgress(p) {
 }
 
 function effectiveBait() {
-  if (state.baitStock[state.baitIndex] > 0) return BAITS[state.baitIndex];
-  return { name: "Bare Hook", biteRate: 0.55, rarityBoost: 0 };
+  const base = state.baitStock[state.baitIndex] > 0
+    ? BAITS[state.baitIndex]
+    : { name: "Bare Hook", biteRate: 0.55, rarityBoost: 0 };
+  if (!state.upgrades.charm) return base;
+  return { ...base, rarityBoost: base.rarityBoost + 0.45 }; // lucky charm bends rarity
+}
+
+// Quest + badge bookkeeping after every catch; rewards pay on the spot.
+function settleQuestsAndBadges() {
+  for (const quest of state.quests) {
+    if (!quest.done && quest.progress(state) >= quest.target) {
+      quest.done = true;
+      state.coins += quest.reward;
+      state.dayEarned += quest.reward;
+      floatText(state, 1085, 210, `📜 Quest +${quest.reward} 🪙`, "#7ee08a", 26);
+      audio.questComplete();
+    }
+  }
+  for (const badge of newlyEarnedBadges(state)) {
+    floatText(state, 640, 250, `${badge.icon} Badge: ${badge.label}!`, "#ffd23f", 28);
+    audio.badgeEarned();
+  }
 }
 
 // ---------- the loop of a cast ----------
@@ -78,13 +114,17 @@ function pressAction() {
   if (state.mode === "dayEnd") { newDay(true); return; }
   if (state.shopOpen || state.logOpen || state.paused) return;
   if (state.mode === "aim") {
+    if (!spotUnlocked(state, state.spotIndex)) {
+      showBanner(`🔒 ${SPOTS[state.spotIndex].name}`, spotLockNote(state, state.spotIndex), 1.4);
+      return;
+    }
     state.mode = "charging";
     state.holdSeconds = 0;
     state.castPower = 0;
   } else if (state.mode === "waiting") {
     state.mode = "aim";
     state.bobber = null; state.lineTo = null;
-    state.combo = 0;
+    state.combo = 0; state.streak = 0;
     showBanner("Too eager! 🐟💨", "You yanked before the bite — the fish scattered", 1.6);
     audio.escapeSnap();
   } else if (state.mode === "bite") {
@@ -118,6 +158,11 @@ function landBobber() {
   state.mode = "waiting";
   const bait = effectiveBait();
   state.waitTimer = biteDelaySeconds(rng, bait, state.castQuality, spot.id, state.phase);
+  if (state.upgrades.lantern && (state.phase === "Dusk" || state.phase === "Dawn")) {
+    state.waitTimer *= 0.6; // storm lantern draws low-light fish
+  }
+  burstParticles(state, state.bobber.x, state.bobber.y + 4,
+    { count: 16, power: 0.8, rng, colors: ["#ffffff", "#bfe8f2"] });
   state.nibblesLeft = nibbleCount(rng, bait);
   state.nibbleTimer = state.waitTimer * 0.45;
   state.pendingSpecies = pickSpecies(rng, spot.id, state.phase, bait);
@@ -130,6 +175,8 @@ function startBite() {
   state.biteAge = 0;
   if (state.bobber) state.bobber.dip = 15;
   state.splashAt = state.bobber ? { x: state.bobber.x, y: state.bobber.y + 8, power: 1 } : null;
+  if (state.bobber) burstParticles(state, state.bobber.x, state.bobber.y + 4,
+    { count: 20, power: 1, rng, colors: ["#ffffff", "#ffd23f"] });
   audio.biteAlarm();
 }
 
@@ -142,22 +189,58 @@ function hookFish() {
     state.combo = Math.max(0, state.combo - 1);
   }
   state.hookPerfect = perfect;
-  state.fight = startFight(state.pendingSpecies, state.pendingKg, state.lineLevel);
+  if (perfect) state.questStats.perfectHooks++;
+  state.fight = startFight(state.pendingSpecies, state.pendingKg, state.lineLevel,
+    state.upgrades.reel ? 1.3 : 1); // brass reel hauls 30% faster
+  addHitStop(state, perfect ? 0.09 : 0.05); // the hook lands with a freeze-frame
+  addShake(state, perfect ? 5 : 3);
   state.mode = "reeling";
   state.bobber = null;
   state.banner = null;
   showBanner(perfect ? "PERFECT HOOK! 🎯" : "Hooked! 🎣",
-    `${state.pendingSpecies.name} on the line — read its surges`, 1.5);
+    `${state.pendingSpecies.name} · ${state.fight.pattern.icon} ${state.fight.pattern.name} — watch its telegraphs`, 1.6);
   audio.hookSet();
 }
 
 function landCatch() {
   const species = state.fight.species;
   const kg = state.fight.kg;
-  const coins = coinValue(species, kg, state.combo);
+  state.streak++;
+  state.bestStreak = Math.max(state.bestStreak, state.streak);
+  state.bestStreakToday = Math.max(state.bestStreakToday, state.streak);
+  let coins = coinValue(species, kg, state.combo, streakMultiplier(state.streak));
+  if (state.upgrades.charm) coins = Math.round(coins * 1.1);
   state.coins += coins;
   state.dayEarned += coins;
+  state.lifetimeCoins += coins;
   state.catchCount++;
+  state.lifetimeCatches++;
+  state.questStats.catches++;
+  if (species.rarity >= 3) state.questStats.rareCatches++;
+  if (kg > 3) state.questStats.heavyCatches++;
+  state.questStats.speciesToday[species.id] = true;
+  state.questStats.spotsToday[SPOTS[state.spotIndex].id] = true;
+  const legendary = isLegendaryFight(species);
+  addShake(state, legendary ? 14 : species.rarity >= 4 ? 9 : 5);
+  addHitStop(state, legendary ? 0.16 : 0.07);
+  coinSparkles(state, 520, 330, rng);
+  burstParticles(state, 520, 330, { count: legendary ? 44 : 22, power: 1.2, rng,
+    shape: legendary ? "star" : "drop",
+    colors: legendary ? ["#ffd23f", "#ff8c5a", "#ffffff"] : ["#ffffff", "#bfe8f2", "#ffd23f"] });
+  floatText(state, 520, 250, `+${coins} 🪙`, "#ffd23f", legendary ? 42 : 32);
+  if (state.streak >= 2) {
+    floatText(state, 520, 292, `🔥 STREAK ${state.streak} ×${streakMultiplier(state.streak).toFixed(2)}`, "#ffb36b", 24);
+    audio.streakUp(state.streak);
+  }
+  if (legendary) audio.legendaryFanfare();
+  settleQuestsAndBadges();
+  // Spot unlock celebration the moment deeper water opens
+  SPOTS.forEach((spot, i) => {
+    if (spotUnlocked(state, i) && state.lifetimeCatches === [0, 0, 2, 5][i] && i >= 2) {
+      floatText(state, spot.x, 470, `🗺️ ${spot.name} OPEN!`, "#7ee08a", 26);
+      audio.spotUnlocked();
+    }
+  });
   state.lastCatch = { species, kg, coins, perfect: !!state.hookPerfect };
   state.heldFish = { species, kg };
   if (!state.bestCatch || coins > state.bestCatch.coins) state.bestCatch = state.lastCatch;
@@ -179,6 +262,8 @@ function loseFish(reason) {
   const name = state.fight ? state.fight.species.name : "The fish";
   state.fight = null;
   state.combo = 0;
+  state.streak = 0;
+  addShake(state, 6);
   state.mode = "escaped";
   state.modeTimer = 1.7;
   state.lineTo = null;
@@ -192,6 +277,8 @@ function loseFish(reason) {
 }
 
 function endDay() {
+  if (state.dayEarned >= state.quota) state.quotasMet++;
+  settleQuestsAndBadges();
   state.mode = "dayEnd";
   state.shopOpen = false;
   state.logOpen = false;
@@ -203,7 +290,9 @@ function endDay() {
 
 function update(dt) {
   if (state.paused) return;
+  if (state.hitStop > 0) { state.hitStop -= dt; return; } // freeze-frame juice
   state.time += dt;
+  stepJuice(state, dt);
   if (state.bannerTimer > 0) {
     state.bannerTimer -= dt;
     if (state.bannerTimer <= 0) state.banner = null;
@@ -280,7 +369,7 @@ function update(dt) {
       if (state.biteAge > 0.95) {
         state.mode = "aim";
         state.bobber = null; state.lineTo = null; state.splashAt = null;
-        state.combo = 0;
+        state.combo = 0; state.streak = 0;
         showBanner("It got away… 🐟", "Strike faster on the next bite", 1.6);
         audio.escapeSnap();
       }
@@ -325,9 +414,11 @@ function prepareFightFish() {
   if (state.mode === "reeling" && state.fight) {
     const f = state.fight;
     const x = 410 + f.distance * 7.1;
-    const surgeLeap = f.behaviour === "surge" ? Math.abs(Math.sin(state.time * 5.2)) * 74 : 0;
+    const leap = f.pattern ? f.pattern.leap : 1;
+    const surgeLeap = f.behaviour === "surge" ? Math.abs(Math.sin(state.time * 5.2)) * 74 * leap : 0;
+    const telegraphDip = f.behaviour === "telegraph" ? 16 : 0; // fish sinks, about to move
     const shake = f.behaviour === "shake" ? Math.sin(state.time * 22) * 9 : 0;
-    const y = 532 - surgeLeap - Math.abs(Math.sin(state.time * 3.1)) * 16;
+    const y = 532 - surgeLeap + telegraphDip - Math.abs(Math.sin(state.time * 3.1)) * 16;
     const length = 120 + Math.min(150, f.kg * 22) + f.species.rarity * 9;
     state.fightFish = { x: x + shake, y, length, angle: -0.5 + Math.sin(state.time * 5.2) * 0.34 };
     state.lineTo = { x: state.fightFish.x - length * 0.42, y: y - 6 };
@@ -346,16 +437,25 @@ function prepareFightFish() {
 
 function render() {
   prepareFightFish();
+  const shakeOffset = state.shotMode ? { x: 0, y: 0 }
+    : { x: Math.sin(state.time * 91) * state.shake, y: Math.cos(state.time * 113) * state.shake * 0.7 };
+  ctx.save();
+  ctx.translate(shakeOffset.x, shakeOffset.y);
   drawScene(ctx, state);
   if (state.mode === "reeling" && state.fight && state.fightFish) {
     const ff = state.fightFish;
     drawFish(ctx, ff.x, ff.y, ff.length, ff.angle, state.fight.species,
       { flip: true, wiggle: state.time * 13 });
-    if (state.fight.behaviour === "surge") {
-      ctx.fillStyle = "#ff6b57";
+    if (state.fight.behaviour === "surge" || state.fight.behaviour === "telegraph") {
+      const warning = state.fight.behaviour === "telegraph";
+      ctx.fillStyle = warning ? "#ffd23f" : "#ff6b57";
       ctx.font = "bold 25px Georgia, serif";
       ctx.textAlign = "center";
-      ctx.fillText("SURGE!", ff.x, ff.y - ff.length * 0.42);
+      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(13,42,52,0.85)";
+      const label = warning ? `${state.fight.pattern.icon} ${state.fight.pattern.name.toUpperCase()}!`
+        : `${state.fight.pattern.icon} SURGE!`;
+      ctx.strokeText(label, ff.x, ff.y - ff.length * 0.42);
+      ctx.fillText(label, ff.x, ff.y - ff.length * 0.42);
     }
   }
   if (state.mode === "bite" && state.bobber) {
@@ -380,7 +480,9 @@ function render() {
     const spot = SPOTS[state.spotIndex];
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(13,42,52,0.82)";
-    const label = `${spot.name} — ${spot.note} · ${state.phase} fishing`;
+    const label = spotUnlocked(state, state.spotIndex)
+      ? `${spot.name} — ${spot.note} · ${state.phase} fishing`
+      : `${spot.name} — ${spotLockNote(state, state.spotIndex)}`;
     ctx.font = "bold 17px Georgia, serif";
     const w = ctx.measureText(label).width + 36;
     ctx.beginPath();
@@ -390,8 +492,12 @@ function render() {
     ctx.textBaseline = "middle";
     ctx.fillText(label, 640, 111);
   }
+  drawParticles(ctx, state);
+  ctx.restore();
   drawTopHud(ctx, state);
+  drawQuestTracker(ctx, state);
   drawBottomStrip(ctx, state);
+  drawFloaters(ctx, state);
   if (state.mode === "caught") drawCatchCard(ctx, state);
   else drawMessageBanner(ctx, state);
   if (state.shopOpen) drawShopPanel(ctx, state, shopItems(state));
@@ -402,7 +508,11 @@ function render() {
 // ---------- input ----------
 
 function chooseSpot(index) {
-  state.spotIndex = Math.max(0, Math.min(SPOTS.length - 1, index));
+  const next = Math.max(0, Math.min(SPOTS.length - 1, index));
+  state.spotIndex = next;
+  if (!spotUnlocked(state, next) && state.mode === "aim") {
+    showBanner(`🔒 ${SPOTS[next].name}`, spotLockNote(state, next), 1.4);
+  }
 }
 
 function toggleShop() {
@@ -415,7 +525,7 @@ function buyAt(index) {
   const items = shopItems(state);
   const receipt = buyShopItem(state, items[index]);
   state.shopMessage = receipt || "Not enough coins for that yet";
-  if (receipt) audio.coinClink();
+  if (receipt) { audio.coinClink(); floatText(state, 300, 150, receipt, "#7ee08a", 22); }
 }
 
 window.addEventListener("keydown", (event) => {
@@ -430,9 +540,9 @@ window.addEventListener("keydown", (event) => {
   if (key === "l") { toggleLog(); return; }
   if (state.shopOpen) {
     if (key === "arrowup" || key === "w") state.shopCursor = Math.max(0, state.shopCursor - 1);
-    else if (key === "arrowdown" || key === "s") state.shopCursor = Math.min(4, state.shopCursor + 1);
+    else if (key === "arrowdown" || key === "s") state.shopCursor = Math.min(7, state.shopCursor + 1);
     else if (key === "enter") buyAt(state.shopCursor);
-    else if (["1", "2", "3", "4", "5"].includes(key)) buyAt(Number(key) - 1);
+    else if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(key)) buyAt(Number(key) - 1);
     return;
   }
   if (key === "arrowleft" || key === "a") chooseSpot(state.spotIndex - 1);
@@ -469,8 +579,8 @@ canvas.addEventListener("pointerdown", (event) => {
   if (state.shopOpen) {
     const items = shopItems(state);
     items.forEach((item, i) => {
-      const cy = 84 + 92 + i * 76;
-      if (p.x >= 54 && p.x <= 538 && p.y >= cy && p.y <= cy + 66) { state.shopCursor = i; buyAt(i); }
+      const r = shopItemRect(i);
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) { state.shopCursor = i; buyAt(i); }
     });
     return;
   }
@@ -501,7 +611,7 @@ if (shotName) {
   if (shotName === "log") state.phase = "Dusk";
   prepareFightFish();
 } else {
-  showBanner("🌅 Ember Tide — Dawn Pier", `Earn ${state.quota} coins before dusk · ←/→ spot · hold SPACE to cast`, 3.2);
+  showBanner("🌅 Ember Tide — Dawn Pier", `Quota ${state.quota} coins · 3 daily quests 📜 · hold SPACE to cast`, 3.2);
 }
 
 let lastStamp = performance.now();
@@ -531,6 +641,8 @@ window.__game = {
       mode: state.mode, coins: state.coins, dayEarned: state.dayEarned,
       catchCount: state.catchCount, combo: state.combo, phase: state.phase,
       spot: SPOTS[state.spotIndex].id, shopOpen: state.shopOpen, logOpen: state.logOpen,
+      streak: state.streak, questsDone: state.quests.filter((q) => q.done).length,
+      upgrades: { ...state.upgrades }, dayNumber: state.dayNumber,
       tension: state.fight ? Math.round(state.fight.tension) : null,
       distance: state.fight ? Math.round(state.fight.distance) : null,
       dayLeft: Math.round(state.dayLeft),

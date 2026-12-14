@@ -6,28 +6,43 @@
 
 Built by [@eagle-e-sports](https://make.fun/r/4bbk343w) — join make.fun free via my referral link: https://make.fun/r/4bbk343w
 
-One day on Dawn Pier. The pier keeper wants a quota of coins before dusk, and
-the lake is full of fish that feed at different spots and different hours.
-Pick your water, charge the cast into the gold zone, read the bobber, hook
-fast for a combo, then fight the fish on line tension: reel while it rests,
-ease off while it surges. Spend the day's earnings in the pier shop on bait,
-a better rod and stronger line, and fill the catch log with all 14 species.
+One day on Dawn Pier — now with daily quests, catch streaks and legendary
+fish that fight their own way. The pier keeper wants a quota of coins before
+dusk, and the lake is full of fish that feed at different spots and different
+hours. Pick your water, charge the cast into the gold zone, read the bobber,
+hook fast for a combo, then fight the fish on line tension: reel while it
+rests, ease off when it telegraphs a surge. Chain catches into a streak that
+multiplies every payout, finish the day's three quests, spend earnings in the
+pier shop, and fill the catch log — badges and all — with all 14 species.
 
 ## How to play
 
-- A day lasts 3 minutes, dawn to dusk. Earn the coin quota before the light goes.
+- A day lasts 3 minutes, dawn to dusk. Earn the coin quota before the light
+  goes; the next day's quota climbs and three new quests are dealt.
 - Four spots matter: Sunny Shallows (fast small fish), Lily Shade (koi and
-  sunfish), Deep Channel (big, slow, strong), Reed Bed (pike and perch).
+  sunfish), Deep Channel (big, slow, strong — opens after 2 lifetime
+  catches), Reed Bed (pike and perch — opens after 5). Locked water shows
+  a 🔒 and how many more fish open it.
 - Time matters too: trout and aurora salmon feed at dawn, golden fry at noon,
   glass eels and catfish at dusk. The log hints where each missing species hides.
 - Hold to charge the cast and release in the gold sweet zone for a perfect
   cast that draws bolder fish. Nibbles tease; strike only on the big dip and
   the red **!** — a fast hook is a perfect hook and builds your combo bonus.
-- In the fight, keep line tension in the green zone. Red for too long snaps
-  the line; slack for too long shakes the hook. Surges are telegraphed —
-  read the fish instead of mashing.
+- Every species fights with a personality, telegraphed half a second early:
+  deep-divers (sturgeon, catfish) drag for the bottom, surface-skippers
+  (aurora salmon, koi) leap and shake, bull-rushers (King of the Reeds,
+  pike) charge the pier and punish slack, spinners (glass eel) twist the
+  line. Keep tension in the green zone; red snaps, slack shakes the hook.
+- Consecutive catches build a 🔥 streak: each catch pays up to ×1.96 coins.
+  An escape, a missed bite or an eager yank resets it.
+- Three daily quests (catch counts, perfect hooks, rare fish, species,
+  streaks, spots, heavy fish, earnings) pay coin rewards the moment they
+  complete. Eight collection badges live on the log's badge shelf.
 - Between casts, open the shop: three baits bend bite rate and rarity, rod
-  upgrades widen the cast sweet zone, line upgrades forgive surges.
+  upgrades widen the cast sweet zone, line upgrades forgive surges, and
+  three one-time upgrades show on the pier — a Storm Lantern that draws
+  dawn/dusk bites 40% faster, a Brass Reel that hauls 30% faster, and a
+  Lucky Charm on your hat for rarer fish and +10% coins.
 
 ## Controls
 
@@ -39,28 +54,35 @@ a better rod and stronger line, and fill the catch log with all 14 species.
 | Hold SPACE / mouse / touch | Reel in (release to ease tension) |
 | 1 / 2 / 3 | Select bait (worm / glow lure / golden fly) |
 | B | Open/close the pier shop |
-| ↑ / ↓ or W / S, then ENTER (or 1–5, or click) | Choose and buy in the shop |
-| L | Open/close the catch log |
+| ↑ / ↓ or W / S, then ENTER (or 1–8, or click) | Choose and buy in the shop |
+| L | Open/close the catch log and badge shelf |
 | P | Pause |
-| M | Mute / unmute sound |
-| R | Restart the day (new day after dusk keeps gear, log and coins) |
+| M | Mute / unmute sound and music |
+| R | Restart the day (new day after dusk keeps gear, log, badges and coins) |
 | Touch buttons | Spot ◀ ▶, hold-to-cast/reel, Shop, Log |
 
 ## Features
 
 - 14 original species from Copper Minnow to the King of the Reeds, each drawn
   with its own silhouette, pattern and colours, with rarity stars, weight and
-  coin value on every catch card.
-- Spot × time-of-day × bait weighted species table; the sky, sun and water
-  shift from dawn through noon and golden hour to dusk as the day runs.
+  coin value on a rarity-flaired catch card; legendary catches get a fanfare,
+  star burst and screenshake.
+- Spot × time-of-day × bait weighted species table; parallax sky with sun
+  arc, crescent moon, stars, two mountain ridges, a lighthouse with a
+  sweeping beam, fireflies at dusk, rolling wave crests and sun glitter.
 - Cast power meter with rod-dependent sweet zone, nibble teases, a timed hook
-  window, perfect-hook combos, and a tension fight with surge/shake/rest
-  fish behaviour, stamina and distance.
-- Collection log with counts, best weights and hints for missing species;
-  a shop with 3 baits, 3 rods and 3 lines; day quota with win/lose dusk
-  states and a next-day quota that climbs.
-- Synthesized WebAudio sound (cast whoosh, splashes, bite alarm, reel clicks,
-  line strain, catch chimes) with a mute toggle. No files, no network.
+  window, perfect-hook combos, catch-streak multiplier, and a tension fight
+  with telegraphed species-specific surge patterns, stamina and distance.
+- Daily quests with live progress tracker, spot unlocks tied to lifetime
+  catches, collection badges, and a shop with 3 baits, 3 rods, 3 lines and
+  3 visible one-time upgrades; day quota with win/lose dusk states.
+- Juice everywhere: hit-stop on the hook, screenshake on big catches,
+  floating coin/streak/quest text, splash particles, ripple rings where the
+  bobber lands, and a rod that bends under load.
+- Synthesized WebAudio chiptune loop (square melody, triangle bass, noise
+  hats) plus cast whoosh, plips, bite ding, reel clicks, line strain, catch
+  jingles, quest chimes and a legendary fanfare. Mute with M. No files, no
+  network.
 - Deterministic screenshot staging: `game/index.html?shot=cover|bite|catch|log&seed=1`.
 
 ## Run it
@@ -77,12 +99,15 @@ Or open `game/index.html` in any desktop browser — it plays fully offline.
 - `game/src/main.js` — game state machine, input, day loop
 - `game/src/fish-species.js` — 14 species, spots, weighted picks
 - `game/src/casting.js` — cast power, sweet zone, bite timing
-- `game/src/reeling.js` — the tension fight
-- `game/src/render-scene.js` — sky, shore, water, pier, fisher, rod and line
+- `game/src/reeling.js` — the tension fight with telegraphed surges
+- `game/src/legendary-fight-patterns.js` — deep-diver / skipper / bull-rush / spinner
+- `game/src/quests-and-badges.js` — daily quests, streaks, badges, spot unlocks
+- `game/src/juice-and-particles.js` — particles, floating text, shake, hit-stop
+- `game/src/render-scene.js` — parallax sky, lighthouse, water, pier, fisher, rod
 - `game/src/render-fish.js` — species painter, bobber, splashes
-- `game/src/hud-and-log.js` — HUD, meters, catch card, log and shop panels
-- `game/src/shop-and-gear.js` — baits, rods, lines, buying
-- `game/src/audio.js` — synthesized sound
+- `game/src/hud-and-log.js` — HUD, quest tracker, meters, catch card, log, shop
+- `game/src/shop-and-gear.js` — baits, rods, lines, one-time upgrades, buying
+- `game/src/audio.js` — synthesized chiptune loop and sound effects
 - `game/src/shots.js` — deterministic screenshot scenes
 - `main.ts` — hand-in program: copies `game/` + `screenshots/` out and writes `dossier.json`
 - `vendor/makefun-game.ts` — the kit's dossier library, unchanged

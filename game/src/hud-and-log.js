@@ -1,11 +1,13 @@
-// Interface that stays out of the water: a top bar for the day, a bottom
-// strip for meters and the mini-log, and panels for catch, log and shop.
+// Interface that stays out of the water: a top bar for the day, a daily
+// quest tracker, a bottom strip for meters and the mini-log, and panels
+// for the catch card, badge log and 8-item pier shop.
 
 import { SPECIES, rarityStars, rarityName } from "./fish-species.js";
 import { BAITS, gearSummary } from "./shop-and-gear.js";
 import { sweetZoneForRod } from "./casting.js";
 import { roundRect, VIEW } from "./render-scene.js";
 import { drawFish } from "./render-fish.js";
+import { BADGES, streakLabel } from "./quests-and-badges.js";
 
 const INK = "#fff7e6";
 const PANEL = "rgba(13,42,52,0.94)";
@@ -34,7 +36,7 @@ export function drawTopHud(ctx, state) {
   hudStat(ctx, 330, "🪙 COINS", `${state.coins}`, GOLD);
   hudStat(ctx, 470, "🐟 CAUGHT", `${state.catchCount}`, INK);
   hudStat(ctx, 600, `☀ ${state.phase.toUpperCase()}`, formatClock(state.dayLeft), state.dayLeft < 30 ? "#ff8c6b" : INK);
-  hudStat(ctx, 745, "COMBO", state.combo > 1 ? `×${state.combo} 🔥` : "—", "#ffb36b");
+  hudStat(ctx, 730, "STREAK", streakLabel(state.streak), "#ffb36b");
 
   // Quota progress: what the day must be worth
   ctx.textAlign = "left";
@@ -69,6 +71,36 @@ function hudStat(ctx, x, label, value, color) {
   ctx.fillStyle = color;
   ctx.font = "bold 27px Georgia, serif";
   ctx.fillText(value, x, 42);
+}
+
+// Three daily quests with live progress and coin rewards, top-right.
+export function drawQuestTracker(ctx, state) {
+  if (!state.quests || state.shopOpen || state.logOpen || state.mode === "caught" || state.mode === "dayEnd") return;
+  const x = 906, y = 76, w = 358, h = 34 + state.quests.length * 30;
+  ctx.fillStyle = "rgba(13,42,52,0.88)";
+  roundRect(ctx, x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = "rgba(255,210,63,0.75)"; ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, h, 14); ctx.stroke();
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillStyle = GOLD; ctx.font = "bold 16px Georgia, serif";
+  ctx.fillText(`📜 DAY ${state.dayNumber} QUESTS`, x + 16, y + 19);
+  ctx.textAlign = "right"; ctx.fillStyle = "#bfe3ea"; ctx.font = "13px Georgia, serif";
+  ctx.fillText("rewards pay in coins", x + w - 14, y + 19);
+  state.quests.forEach((quest, i) => {
+    const qy = y + 46 + i * 30;
+    const now = Math.min(quest.progress(state), quest.target);
+    ctx.textAlign = "left";
+    ctx.fillStyle = quest.done ? "#7ee08a" : INK;
+    ctx.font = "bold 15px Georgia, serif";
+    ctx.fillText(`${quest.done ? "✅" : quest.icon} ${quest.label}`, x + 16, qy);
+    ctx.textAlign = "right";
+    ctx.fillStyle = quest.done ? "#7ee08a" : GOLD;
+    ctx.fillText(quest.done ? `+${quest.reward} 🪙` : `${now}/${quest.target} · +${quest.reward}🪙`, x + w - 14, qy);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    roundRect(ctx, x + 16, qy + 10, w - 32, 5, 3); ctx.fill();
+    ctx.fillStyle = quest.done ? "#7ee08a" : "#ffb36b";
+    if (now > 0) { roundRect(ctx, x + 16, qy + 10, Math.max(8, (w - 32) * now / quest.target), 5, 3); ctx.fill(); }
+  });
 }
 
 export function drawBottomStrip(ctx, state) {
@@ -208,9 +240,13 @@ export function drawCatchCard(ctx, state) {
   roundRect(ctx, x, y, w, h, 18); ctx.fill();
   ctx.strokeStyle = GOLD; ctx.lineWidth = 3.5; roundRect(ctx, x, y, w, h, 18); ctx.stroke();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = GOLD;
+  const rarityColor = ["", "#bfe3ea", "#7ee08a", "#6bc5ff", "#c99aff", "#ffd23f"][c.species.rarity];
+  ctx.strokeStyle = rarityColor; ctx.lineWidth = 5; roundRect(ctx, x, y, w, h, 18); ctx.stroke();
+  ctx.fillStyle = rarityColor;
   ctx.font = "bold 22px Georgia, serif";
-  ctx.fillText(c.perfect ? "PERFECT HOOK! 🎯" : "CAUGHT! 🎉", x + w / 2, y + 34);
+  const headline = c.species.rarity >= 5 ? "🌟 LEGENDARY CATCH! 🌟"
+    : c.perfect ? "PERFECT HOOK! 🎯" : "CAUGHT! 🎉";
+  ctx.fillText(headline, x + w / 2, y + 34);
   // The fish, big, in a sunburst
   ctx.save();
   ctx.translate(x + w / 2, y + 128);
@@ -233,7 +269,10 @@ export function drawCatchCard(ctx, state) {
   ctx.fillText(`${c.kg.toFixed(2)} kg   ·   +${c.coins} 🪙 coins`, x + w / 2, y + 278);
   ctx.fillStyle = "#bfe3ea";
   ctx.font = "15px Georgia, serif";
-  ctx.fillText(`Catch #${state.catchCount} counted · quota ${Math.min(state.dayEarned, state.quota)}/${state.quota}`, x + w / 2, y + 306);
+  ctx.fillText(`Catch #${state.catchCount} counted · quota ${Math.min(state.dayEarned, state.quota)}/${state.quota}`, x + w / 2, y + 300);
+  ctx.fillStyle = "#ffb36b";
+  ctx.font = "bold 15px Georgia, serif";
+  ctx.fillText(state.streak >= 2 ? `🔥 Streak ${state.streak} — coins ×${(1 + 0.12 * Math.min(state.streak - 1, 8)).toFixed(2)}` : "Keep catching to build a streak 🔥", x + w / 2, y + 322);
 }
 
 export function drawLogPanel(ctx, state) {
@@ -252,10 +291,10 @@ export function drawLogPanel(ctx, state) {
 
   SPECIES.forEach((species, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const cx = x + 18 + col * 318, cy = y + 86 + row * 60;
+    const cx = x + 18 + col * 318, cy = y + 82 + row * 52;
     const entry = state.log[species.id];
     ctx.fillStyle = entry && entry.count ? "rgba(255,210,63,0.13)" : "rgba(255,255,255,0.05)";
-    roundRect(ctx, cx, cy, 306, 54, 10); ctx.fill();
+    roundRect(ctx, cx, cy, 306, 47, 10); ctx.fill();
     if (entry && entry.count) {
       drawFish(ctx, cx + 48, cy + 27, 64, 0, species, { wiggle: state.time * 3 + i });
       ctx.fillStyle = INK;
@@ -273,9 +312,25 @@ export function drawLogPanel(ctx, state) {
       ctx.fillText(`try ${species.spots.join(" / ")} · ${species.times[0]}`, cx + 96, cy + 39);
     }
   });
+  // Badge shelf: collection milestones, lit when earned
+  ctx.fillStyle = GOLD; ctx.font = "bold 15px Georgia, serif";
+  ctx.fillText("🏅 BADGES", x + 24, y + h - 52);
+  BADGES.forEach((badge, i) => {
+    const bx = x + 110 + i * 66;
+    const earned = state.badges && state.badges[badge.id];
+    ctx.globalAlpha = earned ? 1 : 0.32;
+    ctx.fillStyle = earned ? "rgba(255,210,63,0.22)" : "rgba(255,255,255,0.06)";
+    roundRect(ctx, bx, y + h - 68, 60, 34, 9); ctx.fill();
+    ctx.textAlign = "center"; ctx.font = "16px Georgia, serif";
+    ctx.fillText(badge.icon, bx + 30, y + h - 57);
+    ctx.fillStyle = earned ? "#ffe3b3" : "#8fc3cf";
+    ctx.font = "bold 8.5px Georgia, serif";
+    ctx.fillText(badge.label.toUpperCase(), bx + 30, y + h - 42);
+    ctx.textAlign = "left"; ctx.globalAlpha = 1;
+  });
   ctx.fillStyle = "#bfe3ea";
   ctx.font = "14px Georgia, serif";
-  ctx.fillText("Press L or tap Log to close", x + 24, y + h - 20);
+  ctx.fillText("Press L or tap Log to close", x + 24, y + h - 16);
 }
 
 export function drawShopPanel(ctx, state, items) {
@@ -292,31 +347,31 @@ export function drawShopPanel(ctx, state, items) {
   ctx.fillText(`You have ${state.coins} 🪙 · gear changes the cast`, x + 24, y + 64);
 
   items.forEach((item, i) => {
-    const cy = y + 92 + i * 76;
+    const cy = y + 82 + i * 50;
     const selected = state.shopCursor === i;
     const afford = !item.owned && state.coins >= item.price;
     ctx.fillStyle = selected ? "rgba(255,210,63,0.2)" : "rgba(255,255,255,0.06)";
-    roundRect(ctx, x + 18, cy, w - 36, 66, 12); ctx.fill();
-    if (selected) { ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; roundRect(ctx, x + 18, cy, w - 36, 66, 12); ctx.stroke(); }
+    roundRect(ctx, x + 18, cy, w - 36, 46, 10); ctx.fill();
+    if (selected) { ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; roundRect(ctx, x + 18, cy, w - 36, 46, 10); ctx.stroke(); }
     ctx.fillStyle = INK;
-    ctx.font = "bold 19px Georgia, serif";
-    ctx.fillText(`${i + 1}. ${item.title}`, x + 36, cy + 22);
+    ctx.font = "bold 17px Georgia, serif";
+    ctx.fillText(`${i + 1}. ${item.title}`, x + 36, cy + 16);
     ctx.fillStyle = "#bfe3ea";
-    ctx.font = "14px Georgia, serif";
-    ctx.fillText(item.detail, x + 36, cy + 46);
+    ctx.font = "13px Georgia, serif";
+    ctx.fillText(item.detail, x + 36, cy + 34);
     ctx.textAlign = "right";
     ctx.fillStyle = item.owned ? "#7ee08a" : afford ? GOLD : "#ff8c6b";
     ctx.font = "bold 20px Georgia, serif";
-    ctx.fillText(item.owned ? "OWNED" : `${item.price} 🪙`, x + w - 36, cy + 33);
+    ctx.fillText(item.owned ? "OWNED" : `${item.price} 🪙`, x + w - 36, cy + 24);
     ctx.textAlign = "left";
   });
   ctx.fillStyle = "#bfe3ea";
   ctx.font = "14px Georgia, serif";
-  ctx.fillText("↑/↓ choose · ENTER buy · click an item · B close", x + 24, y + h - 20);
+  ctx.fillText("↑/↓ choose · ENTER buy · 1–8 quick-buy · B close", x + 24, y + h - 16);
   if (state.shopMessage) {
     ctx.fillStyle = "#7ee08a";
     ctx.font = "bold 16px Georgia, serif";
-    ctx.fillText(state.shopMessage, x + 24, y + h - 46);
+    ctx.fillText(state.shopMessage, x + 24, y + h - 38);
   }
 }
 
@@ -340,12 +395,18 @@ export function drawDayEndPanel(ctx, state) {
     `🐟 ${state.catchCount} fish caught`,
     `🪙 ${state.dayEarned} / ${state.quota} quota coins`,
     `📖 ${found}/${SPECIES.length} species in the log`,
-    `🔥 Best combo ×${state.bestCombo}`,
+    `🔥 Best streak ×${state.bestStreakToday} · best combo ×${state.bestCombo}`,
+    `📜 Quests done ${state.quests.filter((q) => q.done).length}/3 · badges ${Object.keys(state.badges).length}/${BADGES.length}`,
     state.bestCatch ? `🏆 Best: ${state.bestCatch.species.name} ${state.bestCatch.kg.toFixed(2)}kg` : "🏆 Best: —",
   ];
   ctx.font = "bold 23px Georgia, serif";
-  lines.forEach((line, i) => ctx.fillText(line, VIEW.w / 2, y + 156 + i * 38));
+  lines.forEach((line, i) => ctx.fillText(line, VIEW.w / 2, y + 148 + i * 34));
   ctx.fillStyle = GOLD;
   ctx.font = "bold 20px Georgia, serif";
   ctx.fillText("Press R or tap to fish another day", VIEW.w / 2, y + h - 34);
+}
+
+// Shop row geometry, shared with the click handler in main.js.
+export function shopItemRect(index) {
+  return { x: 54, y: 84 + 82 + index * 50, w: 520 - 36, h: 46 };
 }
